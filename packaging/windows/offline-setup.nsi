@@ -4,6 +4,7 @@ ManifestDPIAware true
 SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
+!include "x64.nsh"
 
 !define APP "Horizon Offline Edition"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HorizonOfflineEdition"
@@ -24,6 +25,14 @@ InstallDirRegKey HKCU "${UNINSTALL_KEY}" "InstallLocation"
 
 Var LauncherData
 Var GameVersion
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "Este instalador requiere Windows de 64 bits." /SD IDOK
+    SetErrorLevel 1
+    Abort
+  ${EndIf}
+FunctionEnd
 
 Section "Instalar"
   SetShellVarContext current
@@ -59,7 +68,7 @@ profile:
   Goto failed
 
 shortcuts:
-  ExecWait '"$INSTDIR\horizon-launcher.exe" settings selected-version developer-${REVISION}' $0
+  ExecWait '"$INSTDIR\horizon-launcher.exe" instance version horizon developer-${REVISION}' $0
   IfErrors failed
   StrCmp $0 0 +2
   Goto failed
