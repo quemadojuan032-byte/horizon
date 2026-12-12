@@ -48,6 +48,7 @@ fn maker(root: &Path) -> impl Fn(&str) -> Result<Instance, String> + '_ {
             version: None,
             channel: Default::default(),
             native_profile: crate::native_mods::Profile::Optimized,
+            local_player_name: None,
             played: Duration::ZERO,
             last_played: None,
             launch: Default::default(),

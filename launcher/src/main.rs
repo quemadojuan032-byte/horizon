@@ -975,6 +975,7 @@ mod tests {
             version: None,
             channel: Channel::Nightly,
             native_profile: Default::default(),
+            local_player_name: None,
             played: Duration::ZERO,
             last_played: None,
             launch: Default::default(),

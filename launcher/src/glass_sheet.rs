@@ -111,6 +111,7 @@ fn group(title: Option<SharedString>, rows: Div) -> Div {
 struct Draft {
     name: String,
     group: String,
+    local_player_name: String,
     icon: Option<Icon>,
     /// A picture chosen, or the saved one removed.
     picture: bool,
@@ -138,6 +139,8 @@ impl Draft {
         ];
         let general = self.name != saved.name
             || self.group != saved.group.clone().unwrap_or_default()
+            || (self.horizon.is_some()
+                && self.local_player_name != saved.local_player_name.as_deref().unwrap_or(""))
             || self.icon != saved.icon
             || self.picture;
         let installation = self.plays != Plays::of(saved)
@@ -199,6 +202,11 @@ impl Launcher {
         let draft = Draft {
             name: self.servers.value(Field::InstanceName).trim().to_string(),
             group: self.servers.value(Field::InstanceGroup).to_string(),
+            local_player_name: self
+                .servers
+                .value(Field::LocalPlayerName)
+                .trim()
+                .to_string(),
             icon: d.icon.clone(),
             picture: match d.picture {
                 Some(Some(_)) => true,
@@ -426,6 +434,22 @@ impl Launcher {
                             .child(section(tr("Name").into(), None, name).flex_1().min_w_0())
                             .child(section(tr("Group (optional)").into(), None, group_field)),
                     )
+                    .when(kind == NewKind::Horizon, |pane| {
+                        use horizon_launcher::developer_offline::{PROFILE_HELP, PROFILE_LABEL};
+                        pane.child(section(
+                            tr(PROFILE_LABEL).into(),
+                            None,
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(8.))
+                                .child(self.field(Field::LocalPlayerName, "", 300., cx))
+                                .child(
+                                    ui::text(13., FontWeight::NORMAL, ink::NOTE)
+                                        .child(tr(PROFILE_HELP)),
+                                ),
+                        ))
+                    })
                     .child(self.icon_choice(Some(&editing), kind, cx))
                     .child(self.sheet_actions(&editing, cx))
                     .children(self.sheet_danger(&editing, cx));
@@ -986,6 +1010,7 @@ mod tests {
             version: None,
             channel: Channel::Stable,
             native_profile: Default::default(),
+            local_player_name: None,
             played: Default::default(),
             last_played: None,
             launch: Default::default(),
@@ -997,6 +1022,7 @@ mod tests {
         Draft {
             name: saved.name.clone(),
             group: String::new(),
+            local_player_name: String::new(),
             icon: None,
             picture: false,
             horizon: Some((None, Channel::Stable)),

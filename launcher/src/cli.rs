@@ -275,6 +275,8 @@ enum InstanceCmd {
     },
     /// Rename an instance (its folder stays)
     Rename { instance: String, name: String },
+    /// Set this instance's unsigned single-player name, or pass an empty name to clear it
+    LocalProfile { instance: String, name: String },
     /// Delete an instance: its folder (worlds, options, packs) goes to the Trash, where you can
     /// get it back. Horizon's own instance stays
     Delete { instance: String },
@@ -738,11 +740,14 @@ enum Cmd {
         /// using an install
         #[arg(long)]
         download: bool,
+        /// Check existing resources with the installed preparer, without Java or downloads
+        #[arg(long, conflicts_with_all = ["minecraft", "download"])]
+        check: bool,
         /// The installed version (default: the selected one)
         #[arg(long)]
         version: Option<String>,
     },
-    /// Start the client (needs a signed-in Microsoft account that owns Minecraft: Java Edition)
+    /// Start an instance using its local profile or a Minecraft: Java Edition account
     Play {
         /// Allow missing original Java asset/data jars to be downloaded from Modrinth
         #[arg(long)]
@@ -1484,6 +1489,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
         Cmd::Prepare {
             minecraft,
             download,
+            check,
             version,
         } => {
             // What Play would start: the selected instance's version (a Java one has none).
@@ -1492,13 +1498,25 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                 None => selected.resolve_version(version.as_deref())?,
                 Some(_) => backend::resolve_version(version.as_deref())?,
             };
+            let tag = backend::prepared_in(&tag);
+            if check {
+                let code = attached(backend::resource_check_command(&tag)?)?;
+                if code != 0 {
+                    return Ok(code);
+                }
+                let ready = backend::check_prepared(&tag);
+                println!(
+                    "{}",
+                    backend::resources_summary(ready, true, &backend::game_version(&tag))
+                );
+                return Ok(i32::from(!ready));
+            }
             let minecraft = backend::minecraft_dir(minecraft)?;
             let from = if download {
                 backend::MinecraftFrom::Mojang
             } else {
                 backend::MinecraftFrom::Install
             };
-            let tag = backend::prepared_in(&tag);
             let (preparer, minecraft) =
                 backend::preparer(&tag, &minecraft, from, &|line| eprintln!("{line}"))?;
             backend::sounds(&tag, &minecraft, &|line| println!("{line}"));
@@ -1580,11 +1598,22 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                 ),
                 None => None,
             };
-            let mut cmd = backend::client_as(
+            let multiplayer = join.is_some() || server.is_some();
+            let name = instance
+                .local_player_name
+                .as_deref()
+                .filter(|_| !multiplayer);
+            let mut cmd = backend::client_for_profile(
                 &instance.resolve_version(version.as_deref())?,
                 who.as_deref(),
+                name,
             )?;
             instances::apply(&mut cmd, &instance)?;
+            if horizon_launcher::developer_offline::is_local(&cmd)
+                && instance.home != backend::game_home()
+            {
+                horizon_launcher::browser::horizon::sync_copy(&instance.home);
+            }
             if let Some(code) = join {
                 backend::join_friend(&mut cmd, &code)?;
             }
@@ -1603,12 +1632,11 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
             let started = std::time::Instant::now();
             let vars = instance.vars(cmd.get_program());
             cmd.envs(vars.iter().map(|(k, v)| (k, v)));
-            horizon_launcher::jars::prepare_launch(
-                &mut cmd,
-                &instance.launch,
-                horizon_launcher::jars::Permission::headless(allow_jar_downloads),
-            )
-            .map_err(|error| error.to_string())?;
+            let jar_permission = horizon_launcher::jars::Permission::headless(
+                allow_jar_downloads && !horizon_launcher::developer_offline::is_local(&cmd),
+            );
+            horizon_launcher::jars::prepare_launch(&mut cmd, &instance.launch, jar_permission)
+                .map_err(|error| error.to_string())?;
             let played = horizon_launcher::launch::wrap(cmd, &instance.launch).and_then(attached);
             if let Err(e) = instances::record_play(&instance.id, started.elapsed()) {
                 eprintln!("Play time not saved: {e}");
@@ -2865,6 +2893,7 @@ fn instance(action: InstanceCmd, as_json: bool) -> Result<(), String> {
         serde_json::json!({
             "id": i.id, "name": i.name, "kind": format!("{:?}", i.kind).to_lowercase(),
             "home": i.home, "icon": i.icon, "group": i.group, "selected": selected,
+            "local_player_name": i.local_player_name,
             "version": i.version, "version_label": i.version.as_deref().and_then(horizon_launcher::developer_install::label), "java": i.java, "played_secs": i.played.as_secs(),
             "last_played_ms": i.last_played.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64),
         })
@@ -3025,6 +3054,19 @@ fn instance(action: InstanceCmd, as_json: bool) -> Result<(), String> {
                 true => json(serde_json::json!({"deleted": gone.id, "trashed": gone.work})),
                 false => println!("{} is in the Trash.", gone.name),
             }
+        }
+        InstanceCmd::LocalProfile { instance, name } => {
+            let instance = instances::find(&instance)?;
+            let name = horizon_launcher::developer_offline::profile_name(&name)?;
+            if instance.java.is_some() {
+                return Err(horizon_launcher::i18n::tr(
+                    "Local profiles are available for Horizon instances.",
+                )
+                .into());
+            }
+            changed(instances::edit(&instance.id, |meta| {
+                meta.local_player_name = name
+            })?)
         }
         InstanceCmd::Rename { instance, name } => {
             changed(instances::edit(&instance, |m| m.name = Some(name))?)

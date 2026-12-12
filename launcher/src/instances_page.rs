@@ -300,6 +300,12 @@ impl Launcher {
             .unwrap_or_default();
         self.servers.text(Field::InstanceName).set(name);
         self.servers.text(Field::InstanceGroup).set(group);
+        self.servers.text(Field::LocalPlayerName).set(
+            editing
+                .as_ref()
+                .and_then(|i| i.local_player_name.clone())
+                .unwrap_or_default(),
+        );
         let game = editing
             .as_ref()
             .and_then(|i| i.java.clone())
@@ -469,6 +475,19 @@ impl Launcher {
         };
         let icon = d.icon.clone();
         let (pin, channel) = (d.pin.clone(), d.channel);
+        let local_name = if d.editing.is_some() && d.java.kind == new_instance::NewKind::Horizon {
+            match horizon_launcher::developer_offline::profile_name(
+                self.servers.value(Field::LocalPlayerName),
+            ) {
+                Ok(name) => Some(name),
+                Err(error) => {
+                    d.error = Some(error);
+                    return;
+                }
+            }
+        } else {
+            None
+        };
         let picture = d
             .picture
             .as_ref()
@@ -557,6 +576,9 @@ impl Launcher {
                 if plays_horizon {
                     m.version = pin;
                     m.channel = Some(channel);
+                    if let Some(name) = local_name {
+                        m.local_player_name = name;
+                    }
                 }
             })
         });
@@ -670,6 +692,20 @@ impl Launcher {
             self.field(Field::InstanceName, tr("My instance"), 400., cx)
                 .into_any_element(),
         ));
+        if editing && kind == new_instance::NewKind::Horizon {
+            use horizon_launcher::developer_offline::{PROFILE_HELP, PROFILE_LABEL};
+            body = body
+                .child(row(
+                    PROFILE_LABEL,
+                    self.field(Field::LocalPlayerName, "", 400., cx)
+                        .into_any_element(),
+                ))
+                .child(
+                    text(theme::CAPTION)
+                        .text_color(t.muted)
+                        .child(tr(PROFILE_HELP)),
+                );
+        }
         if !editing && !java {
             let weak = cx.entity().downgrade();
             body = body.child(row(

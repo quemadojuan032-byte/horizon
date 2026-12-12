@@ -220,6 +220,9 @@ pub struct Meta {
         skip_serializing_if = "Option::is_none"
     )]
     pub native_profile: Option<crate::native_mods::Profile>,
+    /// A local player name opts this instance into unsigned single-player launches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_player_name: Option<String>,
     /// Seconds played in it, every run started by the launcher (the window or `play`) added up.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub played_secs: u64,
@@ -354,6 +357,7 @@ pub struct Instance {
     pub channel: Channel,
     /// Its saved native build choice, or Optimized before the player chooses one.
     pub native_profile: crate::native_mods::Profile,
+    pub local_player_name: Option<String>,
     pub played: Duration,
     pub last_played: Option<SystemTime>,
     /// What runs around the game (`launch::wrap`).
@@ -568,6 +572,7 @@ fn instance_at(
         native_profile: meta
             .native_profile
             .unwrap_or(crate::native_mods::Profile::Optimized),
+        local_player_name: meta.local_player_name,
         played: Duration::from_secs(meta.played_secs),
         last_played: meta
             .last_played

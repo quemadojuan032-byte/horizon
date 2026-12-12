@@ -733,6 +733,11 @@ impl Launcher {
                 let (label, icon) = match &update {
                     Some(_) => (tr("Update"), "download-04"),
                     None if build_first => (tr("Build and play"), "hammer"),
+                    None if matches!(press, PlayPress::Play)
+                        && horizon_launcher::developer_offline::selected() =>
+                    {
+                        (tr("Play offline"), "play")
+                    }
                     None => (tr(play_label(press, owner)), "play"),
                 };
                 let main = crate::track_hover(
@@ -1461,6 +1466,7 @@ mod tests {
             launch: Default::default(),
             java: java.then(JavaGame::default),
             native_profile: Default::default(),
+            local_player_name: None,
         };
         let list = [
             one("horizon", Kind::Default, false, at(50)),

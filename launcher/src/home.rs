@@ -297,6 +297,9 @@ impl Launcher {
                         self.play_step.now().unwrap_or(tr("Starting")).to_owned()
                     }
                     SelectedGameState::SelectedRunning { .. } => tr("Running").to_string(),
+                    _ if ready && horizon_launcher::developer_offline::selected() => {
+                        tr("Play offline").to_string()
+                    }
                     _ => tr("Play").to_string(),
                 }))
         };

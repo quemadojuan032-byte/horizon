@@ -4,9 +4,11 @@ use super::*;
 impl Launcher {
     pub(super) fn handle_game_session(
         &mut self,
-        session: std::result::Result<Option<account::GameSession>, account::NoOwner>,
+        session: std::result::Result<backend::PlaySession, account::NoOwner>,
     ) {
-        self.load_auth_statuses(false);
+        if !matches!(&session, Ok(backend::PlaySession::Local(_))) {
+            self.load_auth_statuses(false);
+        }
         if let Some(tag) = self.starting_client.take() {
             let instance_id = self.starting_instance.take();
             let mut cmd = backend::client_command(&tag);
@@ -25,28 +27,34 @@ impl Launcher {
                     return;
                 }
             };
-            if let Some(account::GameSession { file, offline, env }) = pass {
-                self.owner = Some(true);
-                if let Some(file) = file {
-                    cmd.arg("--session-file").arg(file);
+            match pass {
+                backend::PlaySession::Account(account::GameSession { file, offline, env }) => {
+                    self.owner = Some(true);
+                    if let Some(file) = file {
+                        cmd.arg("--session-file").arg(file);
+                    }
+                    cmd.envs(env);
+                    // Still play, offline, and say why.
+                    if let Some(e) = offline {
+                        self.client_error = Some(format!("Playing offline: {e}"));
+                    } else if let Some(e) = account::take_unsaved() {
+                        self.client_error = Some(e);
+                    }
                 }
-                cmd.envs(env);
-                // Still play, offline, and say why.
-                if let Some(e) = offline {
-                    self.client_error = Some(format!("Playing offline: {e}"));
-                } else if let Some(e) = account::take_unsaved() {
-                    self.client_error = Some(e);
+                backend::PlaySession::Local(name) => {
+                    if let Err(error) =
+                        horizon_launcher::developer_offline::validate_profile(&tag, name.as_deref())
+                    {
+                        self.client_error = Some(error);
+                        self.starting_pack = None;
+                        self.joining = None;
+                        self.quick_play = None;
+                        return;
+                    }
+                    horizon_launcher::developer_offline::mark(&mut cmd, name.as_deref());
+                    self.client_error =
+                        Some(tr(horizon_launcher::developer_offline::NOTICE).into());
                 }
-            } else {
-                if let Err(error) = horizon_launcher::developer_offline::require_capability(&tag) {
-                    self.client_error = Some(error);
-                    self.starting_pack = None;
-                    self.joining = None;
-                    self.quick_play = None;
-                    return;
-                }
-                horizon_launcher::developer_offline::mark(&mut cmd);
-                self.client_error = Some(tr(horizon_launcher::developer_offline::NOTICE).into());
             }
             self.accounts = Accounts::load();
             // A pack's Play button plays that pack; Play plays the selected instance.

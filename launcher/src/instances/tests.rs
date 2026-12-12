@@ -68,6 +68,43 @@ fn player_home(home: &Path) {
 }
 
 #[test]
+fn local_player_name_is_optional_and_can_be_changed_without_moving_worlds() {
+    let root = tempfile::tempdir().unwrap();
+    let game = root.path().join("game");
+    let data = root.path().join("launcher");
+    let world = game.join("instances/first/saves/World/level.dat");
+    put(&world, "existing world");
+    fs::create_dir_all(game.join("instances/second")).unwrap();
+    put(
+        &data.join(FILE),
+        r#"{"instances":{"first":{"name":"Existing profile"}}}"#,
+    );
+    assert_eq!(
+        find_in(&list_in(&game, &data), "first")
+            .unwrap()
+            .local_player_name,
+        None
+    );
+
+    for chosen in ["Alex_01", "Builder", ""] {
+        let name = crate::developer_offline::profile_name(chosen).unwrap();
+        edit_in(&game, &data, "first", |meta| {
+            meta.local_player_name = name.clone()
+        })
+        .unwrap();
+        let instances = list_in(&game, &data);
+        let first = find_in(&instances, "first").unwrap();
+        assert_eq!(first.name, "Existing profile");
+        assert_eq!(first.local_player_name, name);
+        assert_eq!(
+            find_in(&instances, "second").unwrap().local_player_name,
+            None
+        );
+        assert_eq!(fs::read_to_string(&world).unwrap(), "existing world");
+    }
+}
+
+#[test]
 fn build_choices_start_balanced_and_are_remembered_per_instance() {
     use crate::native_mods::Profile;
     let root = scratch("native-build-choices");
@@ -1093,6 +1130,7 @@ fn a_pinned_version_that_is_gone_stays_unresolved() {
         version: version.map(String::from),
         channel: Channel::default(),
         native_profile: crate::native_mods::Profile::Optimized,
+        local_player_name: None,
         played: Duration::ZERO,
         last_played: None,
         launch: Launch::default(),

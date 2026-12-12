@@ -1330,7 +1330,7 @@ fn listed_asset<'a>(
 }
 
 mod developer_play;
-pub use developer_play::client_as;
+pub use developer_play::{client_as, client_for_profile};
 
 /// Downloads `release`'s archive for this platform, checks it against `sha256` (its signed
 /// checksum), and unpacks it as the installed version `tag`.
@@ -2120,6 +2120,21 @@ fn preparer_binary(dir: &Path) -> Option<PathBuf> {
         "horizon-prepare"
     });
     binary.is_file().then_some(binary)
+}
+
+/// Diagnose existing resources with the preparer shipped with the installed base.
+pub fn resource_check_command(tag: &str) -> Result<Command, String> {
+    let dir = version_dir(tag);
+    let binary = preparer_binary(&dir).ok_or_else(|| {
+        crate::i18n::tr("The installed version has no horizon-prepare executable.").to_string()
+    })?;
+    let mut cmd = Command::new(binary);
+    cmd.arg("--check")
+        .arg("--root")
+        .arg(dir)
+        .arg("--output")
+        .arg(resources(tag));
+    Ok(cmd)
 }
 
 /// Downloads the pinned version from Mojang into `dir` when an account in the launcher owns
@@ -9175,4 +9190,4 @@ pub fn {f}("
 }
 
 mod messages;
-pub use messages::Msg;
+pub use messages::{Msg, PlaySession};

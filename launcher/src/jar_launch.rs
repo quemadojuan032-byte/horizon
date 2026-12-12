@@ -30,11 +30,15 @@ pub fn client(
         );
         let prepared = profile(&mut command).and_then(|()| {
             say("preparing Java jars", tr("Preparing Java jars…"));
-            with_consent(&tx, |permission| {
-                jars::prepare_launch(&mut command, &launch, permission)
-            })
-            .map_err(|error| error.to_string())
-            .and_then(|()| launch::wrap_stoppable(command, &launch, &stop))
+            let jars = if horizon_launcher::developer_offline::is_local(&command) {
+                jars::prepare_launch(&mut command, &launch, Permission::Refuse)
+            } else {
+                with_consent(&tx, |permission| {
+                    jars::prepare_launch(&mut command, &launch, permission)
+                })
+            };
+            jars.map_err(|error| error.to_string())
+                .and_then(|()| launch::wrap_stoppable(command, &launch, &stop))
         });
         let _ = tx.send(Msg::JarClient {
             run,

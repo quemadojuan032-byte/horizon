@@ -58,6 +58,7 @@ pub(super) enum Field {
     /// The instance dialog's (`instances_page.rs`).
     InstanceName,
     InstanceGroup,
+    LocalPlayerName,
     /// Its search in Mojang's versions (`new_instance.rs`).
     InstanceVersion,
     /// Home's Mods tab's filter (`instance_mods.rs`).
@@ -1103,6 +1104,7 @@ impl Launcher {
                             f,
                             Field::InstanceName
                                 | Field::InstanceGroup
+                                | Field::LocalPlayerName
                                 | Field::InstanceVersion
                                 | Field::Name
                                 | Field::Seed
@@ -1212,7 +1214,12 @@ impl Launcher {
                     this.servers.text(f).select_all();
                 }
                 match line_edit::handle(this.servers.text(f), ev, cx) {
-                    Key::Enter if matches!(f, Field::InstanceName | Field::InstanceGroup) => {
+                    Key::Enter
+                        if matches!(
+                            f,
+                            Field::InstanceName | Field::InstanceGroup | Field::LocalPlayerName
+                        ) =>
+                    {
                         this.save_instance(cx)
                     }
                     Key::Enter => this.field_enter(f),
@@ -1275,6 +1282,7 @@ impl Launcher {
             Field::Email => self.invite_friend(),
             Field::InstanceName
             | Field::InstanceGroup
+            | Field::LocalPlayerName
             | Field::InstanceVersion
             | Field::InstanceModsFilter
             | Field::ConsoleSearch

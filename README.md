@@ -34,6 +34,8 @@
   <sub>*Against Java Edition with Sodium, Lithium, FerriteCore and ImmediatelyFast on a Ryzen 7 9800X3D with an RTX 5080. More computers on the <a href="https://playhorizon.dev/benchmarks">benchmarks page</a>.</sub>
 </p>
 
+**Horizon Offline Edition** adds a local player profile for each Horizon instance using an unsigned developer build. See the [Spanish installation guide](docs/offline-edition-es.md).
+
 <h2 align="center">What you get</h2>
 
 - **Vanilla Minecraft:** survival, creative and hardcore in every dimension, with the same terrain, mobs, villagers and redstone. Your saves open as they are.

@@ -92,6 +92,7 @@ fn a_modded_pack_fills_the_instance_it_is_imported_into() {
             version: None,
             channel: Default::default(),
             native_profile: crate::native_mods::Profile::Optimized,
+            local_player_name: None,
             played: std::time::Duration::ZERO,
             last_played: None,
             launch: Default::default(),

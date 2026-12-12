@@ -1,0 +1,68 @@
+name: Horizon Offline Edition
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux-x64
+            suffix: ''
+          - os: windows-2022
+            platform: windows-x64
+            suffix: '.exe'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: rust
+        run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+          components: rust-src
+          targets: wasm32-unknown-unknown
+      - name: Install Linux development libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev
+      - name: Build launcher and game
+        run: |
+          cargo build --release --locked --manifest-path launcher/Cargo.toml
+          cargo build --release --locked -p horizon-game -p horizon-prepare -p horizon-server
+          cargo build --release --locked -p horizon-client-lib --bin horizon-ctl
+          cargo run --locked -p cargo-horizon-mod -- wasm-std target/release/horizon-wasm-std.wasm
+      - name: Stage the binaries and license notices
+        env:
+          EXE_SUFFIX: ${{ matrix.suffix }}
+        run: |
+          mkdir offline-binaries
+          for program in horizon-launcher horizon-client horizon-prepare horizon-server horizon-ctl; do
+            cp "target/release/$program$EXE_SUFFIX" offline-binaries/
+          done
+          cp target/release/horizon-wasm-std.wasm LICENSE THIRD_PARTY_NOTICES.md offline-binaries/
+          cp -r LICENSES offline-binaries/
+          git rev-parse HEAD > offline-binaries/source-revision.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: horizon-offline-${{ matrix.platform }}
+          path: offline-binaries/
+          if-no-files-found: error
+          retention-days: 7

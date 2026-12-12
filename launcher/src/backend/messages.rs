@@ -1,5 +1,11 @@
 use super::*;
 
+pub enum PlaySession {
+    Account(crate::account::GameSession),
+    /// With no explicit name, the developer launch uses the game’s saved offline name.
+    Local(Option<String>),
+}
+
 pub enum Msg {
     Playing(Option<u64>),
     OfficialPlayers(Option<u64>),
@@ -37,9 +43,8 @@ pub enum Msg {
     AccountProgress(String, u64, crate::account::session::Phase),
     AccountHead(String, Option<String>, Option<Vec<[u8; 4]>>, bool),
     AccountRemoved(String, u64, Result<bool, String>),
-    /// The owner gate's answer for the game about to start: the selected account's session
-    /// file (none = offline) and why it plays offline, if it does.
-    Session(Result<Option<crate::account::GameSession>, crate::account::NoOwner>),
+    /// The account session or local identity for the game about to start.
+    Session(Result<PlaySession, crate::account::NoOwner>),
     JarConsent {
         jars: Vec<horizon_platform::mod_package::manifest::JarRef>,
         reply: std::sync::mpsc::Sender<bool>,
