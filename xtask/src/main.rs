@@ -40,7 +40,7 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const USAGE: &str = "usage: cargo run -p xtask -- package BINARY OUTDIR | package-server ENGINE OUTDIR | mod-api [notes|coverage] | tokens | icons | perf-wasm | mixins-tool release | mixins-tool patch SOURCE | mixins-tool identity TARGET | sdk-index DIST COMMIT DATE [--nightly NAME] [--previous BUILD DIFF]";
+const USAGE: &str = "usage: cargo run -p xtask -- package BINARY OUTDIR | package-offline BINARY OUTDIR | package-server ENGINE OUTDIR | mod-api [notes|coverage] | tokens | icons | perf-wasm | mixins-tool release | mixins-tool patch SOURCE | mixins-tool identity TARGET | sdk-index DIST COMMIT DATE [--nightly NAME] [--previous BUILD DIFF]";
 
 /// What the release folder takes from the repository at HEAD, as `git archive` writes it.
 /// `LICENSES/` holds the GPL text the LGPL in `LICENSE` builds on (LGPL-3.0 section 4b asks for
@@ -64,6 +64,9 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
         [task, binary, out] if task == "package" => package(Path::new(binary), Path::new(out)),
+        [task, binary, out] if task == "package-offline" => {
+            package_offline(Path::new(binary), Path::new(out))
+        }
         [task, engine, out] if task == "package-server" => {
             package_server(Path::new(engine), Path::new(out))
         }
@@ -379,6 +382,15 @@ fn package(binary: &Path, out: &Path) -> Result<(), String> {
     copy_exporters(&repo.join("exporters"), &out.join("exporters"))?;
     let play = repo.join("packaging/PLAY.txt");
     copy(&play, &out.join("PLAY.txt"))
+}
+
+/// The offline installer prepares resources and compiles exporters on the player's machine.
+fn package_offline(binary: &Path, out: &Path) -> Result<(), String> {
+    preflight("package-offline", binary)?;
+    let repo = new_folder(out)?;
+    copy_into(binary, out)?;
+    copy_runtime("package-offline", binary, out)?;
+    copy_into(&repo.join("THIRD_PARTY_NOTICES.md"), out)
 }
 
 fn package_server(engine: &Path, out: &Path) -> Result<(), String> {

@@ -11,6 +11,14 @@
         "exporters/manifest.json"
       ]
     },
+    "package-offline": {
+      "program": [
+        "horizon-ctl",
+        "horizon-prepare",
+        "horizon-server",
+        "horizon-wasm-std.wasm"
+      ]
+    },
     "package-server": {
       "program": [
         "horizon-prepare",

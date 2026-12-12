@@ -1,0 +1,100 @@
+name: Horizon Offline Windows Installer
+
+on:
+  push:
+    branches: [horizon-offline]
+    paths:
+      - '.github/workflows/offline-windows-installer.yml'
+      - 'packaging/windows/offline-*'
+      - 'launcher/**'
+      - 'crates/**'
+      - 'xtask/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+      CARGO_PROFILE_RELEASE_STRIP: debuginfo
+      RUSTFLAGS: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: rust
+        shell: bash
+        run: echo "version=$(cat tools/ci/rust-version)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+          components: rust-src
+          targets: wasm32-unknown-unknown
+      - name: Compile the Windows launcher and game
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked --release --manifest-path launcher/Cargo.toml
+          cargo build --locked --release -p horizon-game -p horizon-prepare -p horizon-server -p horizon-client-lib --bin horizon-client --bin horizon-prepare --bin horizon-server --bin horizon-ctl
+          cargo run --locked -p cargo-horizon-mod -- wasm-std target/release/horizon-wasm-std.wasm
+      - name: Stage the installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p offline-installer
+          cargo run --locked -p xtask -- package-offline target/release/horizon-client.exe offline-installer/game
+          cp target/release/horizon-launcher.exe offline-installer/
+          git -c core.autocrlf=false -c core.eol=lf archive --format=tar --output=offline-installer/game/developer-source.tar HEAD
+          printf '{"revision":"%s"}\n' "$(git rev-parse HEAD)" > offline-installer/game/developer.json
+          python tools/ci/fetch_dxc.py offline-installer/game
+      - name: Build the setup executable
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (-not (Test-Path $compiler)) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
+          }
+          $payload = Join-Path $PWD 'offline-installer'
+          & $compiler /NOCD "/DPAYLOAD=$payload" "/DREVISION=$env:GITHUB_SHA" packaging/windows/offline-setup.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
+      - name: Verify a silent install and uninstall
+        shell: pwsh
+        run: |
+          $setupPath = Join-Path $PWD 'offline-installer\Horizon-Offline-Setup-x64.exe'
+          $install = Join-Path $env:RUNNER_TEMP 'Horizon Offline Smoke'
+          $setup = Start-Process -FilePath $setupPath -ArgumentList "/S /D=$install" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Setup failed with $($setup.ExitCode)" }
+          $launcher = Join-Path $install 'horizon-launcher.exe'
+          if (-not (Test-Path $launcher)) { throw 'Launcher was not installed' }
+          $data = Join-Path $env:LOCALAPPDATA 'Horizon Offline Edition\Launcher'
+          $version = Join-Path $data "versions\developer-$env:GITHUB_SHA"
+          foreach ($file in '.installed','horizon-client.exe','horizon-prepare.exe','developer.json','developer-source.tar') {
+            if (-not (Test-Path (Join-Path $version $file))) { throw "Missing game file $file" }
+          }
+          $instances = Get-Content -Raw (Join-Path $data 'instances.json') | ConvertFrom-Json
+          if ($instances.instances.horizon.local_player_name -ne 'Player') { throw 'Offline profile was not initialized' }
+          $client = Join-Path $version 'horizon-client.exe'
+          $apiFile = Join-Path $env:RUNNER_TEMP 'offline-launch-api.json'
+          $probe = Start-Process -FilePath $client -ArgumentList '--launch-api' -RedirectStandardOutput $apiFile -PassThru -Wait
+          if ($probe.ExitCode -ne 0) { throw "Client probe failed with $($probe.ExitCode)" }
+          $flags = (Get-Content -Raw $apiFile | ConvertFrom-Json).options.name
+          if ($flags -notcontains '--developer-single-player') { throw 'Client lacks offline support' }
+          $uninstall = Start-Process -FilePath (Join-Path $install 'Desinstalar.exe') -ArgumentList '/S' -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path $launcher)) { throw 'Uninstall failed' }
+          if (-not (Test-Path (Join-Path $data 'instances.json'))) { throw 'Uninstall removed player settings' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Horizon-Offline-Setup-x64
+          path: offline-installer/Horizon-Offline-Setup-x64.exe
+          if-no-files-found: error
+          retention-days: 7

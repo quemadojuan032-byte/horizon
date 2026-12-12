@@ -2,6 +2,12 @@
 
 Esta variante de Horizon permite guardar un nombre de jugador por instancia y abrir mundos de un jugador con una compilación de desarrollo sin firmar. Durante la partida local, el cliente usa ese nombre sin iniciar sesión en Microsoft. Usa tu propia instalación de Minecraft Java Edition para preparar los recursos de la versión indicada en [research-lock.json](../research-lock.json).
 
+## Instalar en Windows x64
+
+Descarga `Horizon-Offline-Setup-x64.exe` del artefacto de GitHub Actions **Horizon Offline Windows Installer** y ábrelo. El instalador añade **Horizon Offline Edition** al menú Inicio y crea un perfil local llamado `Player`. Puedes editarlo en los ajustes de la instancia.
+
+Al abrir Horizon por primera vez, elige la carpeta de tu instalación de Minecraft 26.3 y pulsa **Preparar**. Para esta preparación necesitas los recursos de tu copia y un JDK de Java 25. Tras la preparación, usa **Jugar sin conexión**. Los mundos se guardan en `%LOCALAPPDATA%\Horizon Offline Edition\Game`.
+
 ## Compilar e instalar
 
 Necesitas Git, Rust, un JDK de la versión fijada en `research-lock.json` y el cliente de Minecraft instalado y abierto al menos una vez en esa versión. En Windows instala también **Desktop development with C++** en Visual Studio Build Tools. En Ubuntu, instala las bibliotecas de compilación del [workflow](../.github/workflows/offline-build.yml). Para instalar un binario compilado desde el código local, los cambios rastreados deben estar en un commit local. Ejecuta estos comandos desde la raíz de ese mismo código.
